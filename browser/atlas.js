@@ -1,20 +1,26 @@
 import {action, e, field, form, section, select, table, text} from './dom.js';
 import {evidence} from './edition-plot.js';
-import {fetchView} from './read.js';
+import {fetchView, loadTile} from './read.js';
+import {surface, paint} from './draw.js';
 
 function issue(board, send) {
   const available = board.summary.filter(item => item.result);
-  if (!available.length) return e('p', {}, '暂无可签发图斑');
-  return form('签发成果', (values, data) => send('issue', {
-    heading: values.heading, author: values.author,
-    plots: new FormData(data).getAll('plots'),
-  }), [
-    e('fieldset', {}, e('legend', {}, '选择已判读图斑'), available.map(item =>
-      field(board.plots.find(plot => plot.id === item.id).label,
-        e('input', {name: 'plots', value: item.id, type: 'checkbox'})))),
-    text('成果标题', 'heading', {maxlength: 72}),
-    text('发布岗位', 'author', {maxlength: 40}),
-  ]);
+  const stale = board.summary.filter(item => item.stale);
+  if (!available.length && !stale.length) return e('p', {}, '暂无可签发图斑');
+  return e('div', {},
+    stale.length > 0 && e('p', {class: 'warning', role: 'status'},
+      '以下图斑的判读已随新细看覆盖过期，须重审后才能再次签发：' +
+      stale.map(item => board.plots.find(plot => plot.id === item.id).label).join('、')),
+    available.length > 0 && form('签发成果', (values, data) => send('issue', {
+      heading: values.heading, author: values.author,
+      plots: new FormData(data).getAll('plots'),
+    }), [
+      e('fieldset', {}, e('legend', {}, '选择已判读图斑'), available.map(item =>
+        field(board.plots.find(plot => plot.id === item.id).label,
+          e('input', {name: 'plots', value: item.id, type: 'checkbox'})))),
+      text('成果标题', 'heading', {maxlength: 72}),
+      text('发布岗位', 'author', {maxlength: 40}),
+    ]));
 }
 
 function show(data, board, go) {
@@ -44,7 +50,14 @@ export async function render({board, selected, signal, send, go}) {
   const context = {sequence: board.sequence};
   if (selected.plot) {
     const found = await fetchView('/api/editions/' + selected.edition + '/plots/' + selected.plot, signal, context);
-    return evidence(found, board, go);
+    const shape = board.plots.find(plot => plot.id === found.row.id);
+    const frames = await Promise.all(board.periods.map(async item => {
+      const image = await loadTile('detail', item.id, shape.x, shape.y, signal, found.basedOn);
+      const canvas = surface('细看影像 ' + item.label, image.width, image.height, 'detail-tile');
+      paint(canvas, image);
+      return {figure: e('figure', {}, canvas, e('figcaption', {}, item.label)), image};
+    }));
+    return evidence(found, board, go, frames);
   }
   if (selected.edition) return show(await fetchView('/api/editions/' + selected.edition, signal, context), board, go);
   if (selected.pair) return diff(await fetchView('/api/changes', signal, {...context, ...selected.pair}), board, go);

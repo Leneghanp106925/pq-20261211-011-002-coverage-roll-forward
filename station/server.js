@@ -9,6 +9,7 @@ import {outcomes, guidance} from '../assessment/explain.js';
 import {catalog, tileWidth} from '../imagery/region.js';
 import {imageTile} from '../imagery/pixels.js';
 import {encode} from '../imagery/codec.js';
+import {batchList, coverageAt} from '../edition/coverage.js';
 import {difference, edition, recently, report, selectedPlot, summary} from '../edition/atlas.js';
 
 const media = {
@@ -52,8 +53,15 @@ async function decodeBody(request) {
   }
 }
 
-function tile(response, request, match) {
-  const data = imageTile(match[1], match[2], Number(match[3]), Number(match[4]));
+function tile(response, request, match, params, store) {
+  const [, layer, period, xText, yText] = match;
+  const x = Number(xText);
+  const y = Number(yText);
+  const at = sequence(params);
+  const state = store.read(at);
+  const sequenceAt = at === null ? state.sequence : at;
+  const coverage = layer === 'detail' ? coverageAt(state, sequenceAt) : null;
+  const data = imageTile(layer, period, x, y, coverage);
   demand(data, 'tile_missing', '该时期和位置没有图层', 404);
   const buffer = encode(tileWidth, tileWidth, data);
   const etag = '"' + createHash('sha256').update(buffer).digest('hex') + '"';
@@ -70,11 +78,14 @@ function readService(request, response, url, store) {
   demand(request.method === 'GET', 'wrong_method', '此入口只接受查询', 405);
   const {pathname, searchParams} = url;
   const match = pathname.match(/^\/api\/raster\/([a-z]+)\/([a-z]+)\/(\d+)\/(\d+)$/u);
-  if (match) return tile(response, request, match);
+  if (match) return tile(response, request, match, searchParams, store);
   const current = store.read(sequence(searchParams));
   if (pathname === '/api/board') return json(response, 200,
-    {sequence: current.sequence, ...catalog(), summary: summary(current), outcomes, guidance});
+    {sequence: current.sequence, ...catalog(), summary: summary(current), outcomes, guidance,
+      coverage: {batches: batchList(current)}});
   if (pathname === '/api/queue') return json(response, 200, triage(current));
+  if (pathname === '/api/coverage') return json(response, 200,
+    {sequence: current.sequence, batches: batchList(current)});
   if (pathname === '/api/editions') return json(response, 200, recently(current));
   if (pathname === '/api/changes') return json(response, 200,
     difference(edition(current, searchParams.get('from')), edition(current, searchParams.get('to'))));
@@ -109,7 +120,7 @@ export function server(store, directory) {
     response.setHeader('content-security-policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     try {
       const url = new URL(request.url, 'http://localhost');
-      const doMatch = url.pathname.match(/^\/api\/action\/([a-z]+)$/u);
+      const doMatch = url.pathname.match(/^\/api\/action\/([a-z_]+)$/u);
       if (doMatch) {
         demand(request.method === 'POST', 'wrong_method', '办理须提交', 405);
         const data = await store.submit(doMatch[1], request.headers['x-nonce'], await decodeBody(request));

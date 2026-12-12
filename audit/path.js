@@ -45,14 +45,28 @@ async function review(page, result, note) {
   await page.getByText('本版判读已登记 · ' + note, {exact: true}).waitFor();
 }
 
-async function issue(page, title, id) {
+async function issue(page, title, id, plot = '梯田北缘') {
   await button(page, '成果签发').click();
   await heading(page, '成果签发').waitFor();
-  await page.getByRole('checkbox', {name: '梯田北缘', exact: true}).check();
+  await page.getByRole('checkbox', {name: plot, exact: true}).check();
   await field(page, '成果标题').fill(title);
   await field(page, '发布岗位').fill('区域审读岗');
   await button(page, '签发成果').click();
   await heading(page, id + ' · ' + title).waitFor();
+}
+
+async function coverageBatch(page, plot, periods, source, id) {
+  await button(page, '区域图斑').click();
+  await button(page, '打开 ' + plot).click();
+  await button(page, '填写地面记录及判读').click();
+  for (const period of periods) {
+    await page.getByRole('checkbox', {name: period, exact: true}).check();
+  }
+  await field(page, '资料来源').fill(source);
+  await button(page, '核对补充覆盖').click();
+  await page.getByRole('row').filter({hasText: id}).waitFor();
+  await button(page, '启用 ' + id).click();
+  await page.getByText('已生效', {exact: true}).waitFor();
 }
 
 async function download(page, id) {
@@ -128,5 +142,90 @@ export async function inspectWatershed(page, measure) {
   await measure('archived_edition');
   const observation = await read(page, '/api/plot/terrace');
   assert.equal(observation.visits.length, 2);
-  return {first, last, diff, old, observation, archive};
+
+  // 砂砾缓坡：先以直接地面观察完成判读并签发，再办理补充细看覆盖。
+  await button(page, '区域图斑').click();
+  await button(page, '打开 砂砾缓坡').click();
+  await heading(page, '砂砾缓坡 · 网格 1/3').waitFor();
+  await button(page, '填写地面记录及判读').click();
+  await writeVisit(page, 6, 'loss', 'direct', '砂砾缓坡直接地面观察');
+  await review(page, 'loss', '细看缺口由直接观察补证');
+  const pathEdition = await read(page, '/api/plot/path');
+  assert.equal(pathEdition.evaluation.view.detail.eligible, false);
+  await issue(page, '砂砾缓坡成果', 'A-003', '砂砾缓坡');
+  const pathCsv = await download(page, 'A-003');
+
+  // 只补一期：明确不足以两期比较。
+  await coverageBatch(page, '砂砾缓坡', ['期初'], '单期补充资料', 'C-001');
+  const single = await read(page, '/api/coverage');
+  const singleRow = single.batches.find(batch => batch.id === 'C-001').rows[0];
+  assert.equal(singleRow.singlePeriod, true);
+  assert.equal(singleRow.pairsAdded, 0);
+  assert.equal(singleRow.eligible, false);
+
+  // 两期补充：覆盖跨过门槛且细看信号反转，已判读图斑进入覆盖重审。
+  await coverageBatch(page, '砂砾缓坡', ['期初', '期末'], '两期补充细看', 'C-002');
+  await button(page, '区域图斑').click();
+  await page.getByText('新覆盖已启用，判读待重审', {exact: true}).waitFor();
+  await button(page, '打开 砂砾缓坡').click();
+  await page.getByRole('alert').filter({hasText: '须重审'}).waitFor();
+  const reopened = await read(page, '/api/plot/path');
+  assert.equal(reopened.stale, true);
+  assert.equal(reopened.evaluation.view.detail.eligible, true);
+  assert.equal(reopened.evaluation.reason, 'detail_conflicts');
+  // 过期判读不能再次签发。
+  await button(page, '成果签发').click();
+  await page.getByText('须重审后才能再次签发').waitFor();
+  // 未变化图斑仍可独立办理。
+  const staleIssue = await page.request.post('/api/action/issue', {
+    headers: {'content-type': 'application/json', 'x-nonce': 'stale_issue_0001'},
+    data: {sequence: reopened.sequence, heading: '过期', author: '席', plots: ['path']},
+  });
+  assert.equal(staleIssue.status(), 409);
+
+  // 重审：原 loss 与新细看 gain 冲突，改判需要复核，随后可签发新成果。
+  await button(page, '区域图斑').click();
+  await button(page, '打开 砂砾缓坡').click();
+  await button(page, '填写地面记录及判读').click();
+  await review(page, 'unresolved', '新细看与地面记录冲突');
+  const reReviewed = await read(page, '/api/plot/path');
+  assert.equal(reReviewed.review.result, 'unresolved');
+
+  // 原成果编号的两期细看与证据仍反映原覆盖。
+  await button(page, '成果签发').click();
+  await button(page, '查看 A-003').click();
+  await heading(page, 'A-003 · 砂砾缓坡成果').waitFor();
+  const archivedPath = await read(page, '/api/editions/A-003/plots/path');
+  assert.equal(archivedPath.row.evaluation.view.detail.valid, 229);
+  assert.deepEqual(archivedPath.coveragePeriods, []);
+  await button(page, '查看 砂砾缓坡 原证据').click();
+  await heading(page, 'A-003 · 砂砾缓坡').waitFor();
+  await page.getByText('反映签发时原覆盖', {exact: false}).waitFor();
+  const archivedTiles = await page.evaluate(sequence =>
+    performance.getEntriesByType('resource')
+      .map(item => item.name)
+      .filter(name => name.includes('/api/raster/detail/') && name.includes('0/2') &&
+        name.includes('sequence=' + sequence)), archivedPath.basedOn);
+  assert.equal(archivedTiles.length, 2);
+  assert.ok(archivedTiles.some(name => name.includes('/detail/early/0/2')));
+  assert.ok(archivedTiles.some(name => name.includes('/detail/late/0/2')));
+  const back = button(page, '返回成果');
+  await back.scrollIntoViewIfNeeded();
+  await back.click();
+  assert.equal(await download(page, 'A-003'), pathCsv);
+  await measure('coverage_review');
+
+  return {first, last, diff, old, observation, archive,
+    singleRow, reopened, reReviewed, archivedPath};
+}
+
+// 在全新会话中从区域图首次打开受影响图斑，记录到能判断两期覆盖为止的传输。
+export async function openAffectedPlot(page, measure) {
+  await page.goto('/', {waitUntil: 'networkidle'});
+  await page.getByRole('heading', {name: '区域图斑', exact: true}).waitFor();
+  await measure('affected_map');
+  await button(page, '打开 砂砾缓坡').click();
+  await heading(page, '砂砾缓坡 · 网格 1/3').waitFor();
+  await page.getByRole('table', {name: '图层与现场证据'}).waitFor();
+  await measure('affected_detail');
 }

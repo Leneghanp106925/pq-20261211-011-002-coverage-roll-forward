@@ -1,6 +1,7 @@
 import {plots} from '../imagery/region.js';
 import {judge, outcomes} from '../assessment/explain.js';
 import {demand, int, item, word} from '../assessment/input.js';
+import {coverageView} from '../edition/coverage.js';
 
 const methods = ['direct', 'inferred'];
 const directions = ['loss', 'gain', 'stable'];
@@ -8,14 +9,20 @@ const directions = ['loss', 'gain', 'stable'];
 export function blank() {
   return {
     sequence: 0, nextEdition: 1, editions: {},
+    coverage: blankCoverageState(),
     plots: Object.fromEntries(Object.keys(plots).map(id => [id, {
-      revision: 0, visits: [], review: null, history: [],
+      revision: 0, coverRevision: 0, visits: [], review: null, history: [],
     }])),
   };
 }
 
+function blankCoverageState() {
+  return {nextBatch: 1, batches: {}};
+}
+
 export function currentReview(plot) {
-  return plot.review?.revision === plot.revision ? plot.review : null;
+  return plot.review?.revision === plot.revision &&
+    plot.review.cover === (plot.coverRevision ?? 0) ? plot.review : null;
 }
 
 export function currentVisit(plot) {
@@ -53,15 +60,16 @@ export function interpret(state, input, at) {
   demand(observation, 'no_observation', '请先登记地面资料', 409);
   demand(!currentReview(plot), 'already_reviewed', '当前地面资料已完成判读', 409);
   item(outcomes, input.result, '判读信号');
-  const actual = judge(shape, observation);
+  const actual = judge(shape, observation, coverageView(state));
   demand(actual.result === input.result, 'basis_conflict', '判读结论与现有证据不一致', 409,
     {result: actual.result, reason: actual.reason});
   const author = word(input.author, '判读人', 40);
   const explanation = word(input.explanation, '判读说明', 180);
   plot.review = {
-    revision: plot.revision, observation: observation.id,
+    revision: plot.revision, cover: plot.coverRevision ?? 0, observation: observation.id,
     result: actual.result, reason: actual.reason, author, explanation, at,
   };
-  plot.history.push({kind: 'interpret', at, revision: plot.revision, result: actual.result});
+  plot.history.push({kind: 'interpret', at, revision: plot.revision, cover: plot.coverRevision ?? 0,
+    result: actual.result});
   return {plot: shape.id};
 }

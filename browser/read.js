@@ -29,8 +29,10 @@ export function command(entry) {
   });
 }
 
-export async function loadTile(layer, period, x, y, signal) {
-  const response = await fetch(`/api/raster/${layer}/${period}/${x}/${y}`, {signal});
+export async function loadTile(layer, period, x, y, signal, sequence = null) {
+  const route = new URL(`/api/raster/${layer}/${period}/${x}/${y}`, location.origin);
+  if (sequence !== null) route.searchParams.set('sequence', sequence);
+  const response = await fetch(route, {signal});
   if (!response.ok) throw new Error('影像瓦片不可用');
   return decode(new Uint8Array(await response.arrayBuffer()));
 }

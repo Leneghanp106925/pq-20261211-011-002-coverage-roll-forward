@@ -31,17 +31,17 @@ test('缺直接观察、待重判、已核对各自并存且能回看上一版�
   flow.pass();
   flow.doIt('visit', observed('path', 5, 'loss', 'inferred'));
   const old = flow.read();
-  assert.deepEqual(triage(old).counters, {repair:0,interpret:1,capture:3,cleared:1});
+  assert.deepEqual(triage(old).counters, {coverage:0, repair:0,interpret:1,capture:3,cleared:1});
   assert.equal(triage(old).rows[0].id, 'path');
   flow.doIt('visit', observed('terrace', 8, 'gain'));
   const next = triage(flow.read());
-  assert.deepEqual(next.counters, {repair:1,interpret:1,capture:3,cleared:0});
+  assert.deepEqual(next.counters, {coverage:0, repair:1,interpret:1,capture:3,cleared:0});
   assert.deepEqual(next.rows.slice(0,2).map(item => [item.id,item.job,item.currentDay,item.reviewedDay]), [
     ['terrace','repair',8,3],['path','interpret',5,null],
   ]);
   assert.equal(next.rows[1].needsDirect, true);
   flow.doIt('interpret', verdict('terrace','unresolved'));
-  assert.deepEqual(triage(flow.read()).counters, {repair:0,interpret:1,capture:3,cleared:1});
+  assert.deepEqual(triage(flow.read()).counters, {coverage:0, repair:0,interpret:1,capture:3,cleared:1});
   assert.deepEqual(triage(flow.read(old.sequence)),triage(old));
 });
 

@@ -7,8 +7,10 @@ export function archivedPlot(state, id, name) {
   demand(row, 'not_in_edition', '该成果不含此图斑', 404);
   const current = item(state.plots, name, '图斑');
   const later = current.visits.filter(observation => observation.day > row.observation.day);
+  const periods = row.coverage?.[name]?.periods ? [...row.coverage[name].periods].sort() : [];
   return {
     id, heading: build.heading, basedOn: build.basedOn, row,
+    coveragePeriods: periods,
     observationsAfter: later.map(visit => ({day: visit.day, result: visit.result, confidence: visit.confidence})),
   };
 }

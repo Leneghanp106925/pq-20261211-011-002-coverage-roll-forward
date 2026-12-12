@@ -14,8 +14,10 @@ export async function scene({board, period, signal, go}) {
     e('figure', {}, map, e('figcaption', {}, '区域影像以四乘四网格显示')),
     e('ul', {class: 'plots'}, board.plots.map(plot => {
       const found = board.summary.find(item => item.id === plot.id);
-      return e('li', {class: 'card'}, e('div', {}, e('h3', {}, caption(plot)),
-        e('p', {}, found.stage + (found.result ? ' · ' + board.outcomes[found.result] : ''))),
+      const reopen = found.stage === '待重判';
+      return e('li', {class: 'card' + (reopen ? ' reopen' : '')}, e('div', {}, e('h3', {}, caption(plot)),
+        e('p', {}, found.stage + (found.result ? ' · ' + board.outcomes[found.result] : '')),
+        reopen && e('p', {class: 'warning'}, '新覆盖已启用，判读待重审')),
         action('打开 ' + plot.label, () => go({view: 'detail', id: plot.id})));
     })));
 }

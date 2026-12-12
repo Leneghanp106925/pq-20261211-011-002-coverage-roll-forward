@@ -54,7 +54,8 @@ export async function startMeasure(context, page, files) {
         assert.ok(item.wire >= item.body);
         js.push({...item, source: script.source});
       } else if (item.path.startsWith('/api/raster/')) {
-        assert.ok(item.body > 0 && item.wire >= item.body);
+        // 304 重验证没有正文传输；仍有正文的瓦片须满足 wire 不小于 body。
+        assert.ok(item.body >= 0 && (item.body === 0 || item.wire >= item.body));
         rasters.push(item);
       } else if (item.path.startsWith('/api/')) {
         api.push(item);
@@ -87,7 +88,7 @@ export async function startMeasure(context, page, files) {
 
 export function compareBuilds(single, split) {
   assert.deepEqual(single.business, split.business);
-  const [cold, change, detail, survey, queue, edition, final] = split.stages;
+  const [cold, change, detail, survey, queue, edition, final, coverageReview] = split.stages;
   const names = stage => stage.js.map(item => item.source);
   assert.deepEqual(names(cold), ['start.js']);
   assert.deepEqual(cold.api.map(item => item.path), ['/api/board']);
@@ -111,5 +112,12 @@ export function compareBuilds(single, split) {
   assert.deepEqual(names(queue), ['queue.js']);
   assert.deepEqual(names(edition), ['atlas.js']);
   assert.equal(final.js.length, 0);
+  assert.ok(coverageReview.name === 'coverage_review');
   assert.ok(single.stages.slice(1).every(item => item.js.length === 0));
+  // 整包与拆包对补充覆盖的有效配对和重审范围完全一致。
+  assert.equal(single.supplementBytes <= 11500, true);
+  assert.equal(split.supplementBytes <= 11500, true);
+  assert.deepEqual(single.business.reopened, split.business.reopened);
+  assert.deepEqual(single.business.singleRow, split.business.singleRow);
+  assert.deepEqual(single.business.archivedPath, split.business.archivedPath);
 }

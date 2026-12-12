@@ -1,33 +1,40 @@
 import {plots} from '../imagery/region.js';
 import {judge} from '../assessment/explain.js';
 import {currentReview, currentVisit} from './records.js';
+import {coverageView} from '../edition/coverage.js';
 
 export const workflow = {
   capture: '缺地面资料',
   interpret: '可初判',
   repair: '有新记录待重判',
+  coverage: '新细看覆盖待重审',
   cleared: '已核对',
 };
 
-const order = ['repair', 'interpret', 'capture', 'cleared'];
+const order = ['coverage', 'repair', 'interpret', 'capture', 'cleared'];
 
 function route(plot, evidence) {
   if (!evidence) return 'capture';
   if (currentReview(plot)) return 'cleared';
+  if (plot.review && plot.review.revision === plot.revision &&
+    plot.review.cover !== (plot.coverRevision ?? 0)) return 'coverage';
   return plot.review ? 'repair' : 'interpret';
 }
 
 export function triage(state) {
+  const coverage = coverageView(state);
   const rows = Object.values(plots).map(shape => {
     const plot = state.plots[shape.id];
     const visit = currentVisit(plot);
     const job = route(plot, visit);
-    const evaluation = judge(shape, visit);
+    const evaluation = judge(shape, visit, coverage);
     return {
       id: shape.id, label: shape.label, job, status: workflow[job],
       result: evaluation.result, reason: evaluation.reason,
       needsDirect: evaluation.reason === 'low_coverage',
+      detailEligible: evaluation.view.detail.eligible,
       currentDay: visit?.day ?? null,
+      coverRevision: plot.coverRevision ?? 0,
       reviewedDay: plot.review ? plot.visits.find(item => item.id === plot.review.observation)?.day : null,
     };
   });

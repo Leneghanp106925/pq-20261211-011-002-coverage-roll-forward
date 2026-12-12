@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {demand, int, item, object} from '../assessment/input.js';
 import {blank, interpret, visit} from '../survey/records.js';
 import {issue} from '../edition/atlas.js';
+import {checkCoverage, enableCoverage} from '../edition/coverage.js';
 import {verify} from '../edition/integrity.js';
 
 function canonical(value) {
@@ -25,7 +26,7 @@ export function ledger(filename, time = () => new Date()) {
   const old = db.prepare('SELECT request,receipt FROM replies WHERE nonce=?');
   const insert = db.prepare('INSERT INTO work VALUES(?, ?)');
   const reply = db.prepare('INSERT INTO replies VALUES(?, ?, ?)');
-  const actions = {visit, interpret, issue};
+  const actions = {visit, interpret, issue, cover_check: checkCoverage, cover_enable: enableCoverage};
 
   function read(sequence = null) {
     const found = sequence === null ? last.get() : numbered.get(sequence);

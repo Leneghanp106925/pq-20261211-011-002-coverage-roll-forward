@@ -18,6 +18,10 @@ nav, .actions, .status { display: flex; flex-wrap: wrap; align-items: center; ga
 .panel { display: grid; gap: .65rem; background: white; border: 1px solid var(--line); border-radius: .45rem; padding: .75rem; min-width: 0; margin-bottom: 1rem; }
 .secondary, figcaption, caption { color: #516274; font-size: .88rem; }
 .error { color: #8f3921; }
+.warning { color: #7a4a12; background: #fbeacc; border: 1px solid #e0b96f; padding: .45rem; border-radius: .3rem; }
+.card.reopen { border-color: #d09a45; background: #fdf6ea; }
+.coverage-desk { display: grid; gap: .5rem; border-top: 1px solid var(--line); padding-top: .6rem; }
+.coverage-note { display: grid; gap: .35rem; }
 .confirmed { background: #e5efdf; padding: .35rem; }
 .explanation { background: #f2f4eb; padding: .45rem; }
 button, select, input { font: inherit; min-width: 0; border: 1px solid var(--line); border-radius: .25rem; padding: .34rem .48rem; background: white; color: inherit; }

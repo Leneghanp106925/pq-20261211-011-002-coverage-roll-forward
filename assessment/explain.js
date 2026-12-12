@@ -16,9 +16,9 @@ export function direction(change) {
   return 'stable';
 }
 
-export function sensors(plot) {
-  const overview = pairedStatistics('overview', plot);
-  const detail = pairedStatistics('detail', plot);
+export function sensors(plot, coverage = null) {
+  const overview = pairedStatistics('overview', plot, coverage);
+  const detail = pairedStatistics('detail', plot, coverage);
   const eligible = detail.valid / detail.total >= minimumCoverage;
   return {
     overview: {...overview, signal: direction(overview.change)},
@@ -26,8 +26,8 @@ export function sensors(plot) {
   };
 }
 
-export function judge(plot, observation) {
-  const view = sensors(plot);
+export function judge(plot, observation, coverage = null) {
+  const view = sensors(plot, coverage);
   const sources = {
     overview: view.overview.signal,
     detail: view.detail.signal,
@@ -50,7 +50,7 @@ export const guidance = {
   awaiting_ground: '等待地面资料',
   ground_conflicts: '地面与区域影像不一致',
   detail_conflicts: '细看影像与地面记录冲突',
-  low_coverage: '细看覆盖不足，需直接地面观察',
+  low_coverage: '细看覆盖不足，需直接地面观察补证',
   matched_all: '三种来源一致',
   ground_fills_gap: '细看有缺口，使用直接地面观察补证',
 };
